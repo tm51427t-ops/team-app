@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f6f8">
+<title>AI編集部 司令塔</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --ink:#1d2433; --sub:#5d6577; --line:#dde1e8;
+  --accent:#2b4c7e; --accent-soft:#e7edf6; --go:#2f7d5b; --go-soft:#e6f2ec;
+  --warn:#b5462f; --r:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%; scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  font-size:17px; line-height:1.7;
+  padding-bottom:calc(84px + env(safe-area-inset-bottom));
+}
+header{padding:20px 16px 2px; max-width:640px; margin:0 auto}
+h1{font-size:21px; margin:0}
+header p{margin:2px 0 0; color:var(--sub); font-size:14px}
+main{padding:0 16px; max-width:640px; margin:0 auto}
+section{
+  background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+  padding:16px; margin:14px 0; scroll-margin-top:12px;
+}
+h2{font-size:17px; margin:0 0 10px; display:flex; align-items:center; gap:8px}
+h2 .num{
+  display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px;
+  border-radius:50%; background:var(--accent); color:#fff; font-size:14px; flex:none;
+}
+label.ttl{display:block; font-weight:700; font-size:15px; margin:10px 0 6px}
+.hint{display:block; font-weight:400; color:var(--sub); font-size:13px}
+input[type=text],textarea{
+  width:100%; font-size:17px; padding:12px; border:1px solid var(--line); border-radius:10px;
+  background:#fbfcfd; color:var(--ink); font-family:inherit;
+}
+input:focus,textarea:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
+textarea{min-height:110px; resize:vertical; line-height:1.6}
+.btn{
+  display:flex; align-items:center; justify-content:center; width:100%; min-height:52px;
+  border:0; border-radius:12px; font-size:16px; font-weight:700; font-family:inherit; cursor:pointer;
+  text-decoration:none; text-align:center; padding:8px 12px; line-height:1.4;
+  -webkit-tap-highlight-color:transparent; margin-top:10px;
+}
+.btn:active{transform:scale(.98)}
+.btn-main{background:var(--accent); color:#fff}
+.btn-sub{background:var(--accent-soft); color:var(--accent)}
+.btn-go{background:var(--go); color:#fff}
+.btn-ghost{background:transparent; color:var(--warn); border:1px solid #e8cfc8; min-height:44px; font-size:14px}
+
+/* 役職ボタン */
+.roles{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.role{
+  border:2px solid var(--line); background:#fbfcfd; border-radius:12px; padding:10px;
+  text-align:left; font-family:inherit; color:var(--ink); cursor:pointer; min-height:72px;
+  -webkit-tap-highlight-color:transparent;
+}
+.role b{display:block; font-size:15px}
+.role span{display:block; font-size:12px; color:var(--sub); line-height:1.4; margin-top:2px}
+.role[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft)}
+.role[aria-pressed="true"] b{color:var(--accent)}
+.role-info{margin-top:12px; padding:12px; background:#f8f9fb; border-radius:10px; font-size:14px; color:var(--sub)}
+.role-info strong{color:var(--ink)}
+details{margin-top:10px}
+summary{cursor:pointer; font-size:14px; color:var(--accent); font-weight:700; padding:6px 0}
+pre.preview{
+  white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13px; line-height:1.6;
+  background:#f8f9fb; border:1px solid var(--line); border-radius:10px; padding:12px;
+  max-height:260px; overflow:auto; margin:6px 0 0;
+}
+.divider{height:1px; background:var(--line); margin:16px 0 6px}
+
+/* 決裁 */
+.plans{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+.plan{
+  min-height:64px; border:2px solid var(--line); background:#fbfcfd; border-radius:12px;
+  font-size:20px; font-weight:800; font-family:inherit; color:var(--ink); cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.plan[aria-pressed="true"]{border-color:var(--go); background:var(--go); color:#fff}
+.status{margin-top:10px; padding:10px 12px; border-radius:10px; background:#f8f9fb; font-size:14px; color:var(--sub)}
+.status.on{background:var(--go-soft); color:var(--go); font-weight:700}
+.row{display:flex; gap:10px}
+.row .btn{flex:1}
+
+/* タスク */
+.task-form{display:flex; gap:8px}
+.task-form input{flex:1}
+.task-form button{width:auto; min-width:76px; margin-top:0}
+.tasks{list-style:none; margin:12px 0 0; padding:0}
+.task{display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line)}
+.task:last-child{border-bottom:0}
+.task input[type=checkbox]{width:26px; height:26px; accent-color:var(--go); flex:none}
+.task .t{flex:1; word-break:break-word; font-size:16px; line-height:1.5}
+.task.done .t{color:var(--sub); text-decoration:line-through}
+.task .del{
+  flex:none; width:44px; height:44px; border:1px solid var(--line); background:#fff; border-radius:10px;
+  color:var(--warn); font-size:18px; cursor:pointer; font-family:inherit;
+}
+.task-meta{font-size:13px; color:var(--sub); margin-top:8px}
+.empty{font-size:14px; color:var(--sub); padding:10px 0}
+
+/* 下部ナビ */
+nav{
+  position:fixed; left:0; right:0; bottom:0; z-index:10;
+  background:rgba(255,255,255,.97); border-top:1px solid var(--line);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+nav .in{display:grid; grid-template-columns:repeat(5,1fr); max-width:640px; margin:0 auto}
+nav a{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  min-height:62px; color:var(--sub); text-decoration:none; font-size:11px; font-weight:700;
+  -webkit-tap-highlight-color:transparent;
+}
+nav a .ic{font-size:20px; line-height:1}
+nav a.active{color:var(--accent)}
+
+.toast{
+  position:fixed; left:50%; bottom:calc(80px + env(safe-area-inset-bottom)); z-index:20;
+  transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none;
+  background:#1d2433; color:#fff; padding:12px 22px; border-radius:999px; font-size:15px; font-weight:700;
+  transition:opacity .2s, transform .2s; max-width:90vw; text-align:center;
+}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+.saved{font-size:12px; color:var(--sub); text-align:center; margin:4px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI編集部 司令塔</h1>
+  <p>テーマを入れて指示を出し、最後は社長が決めるだけ</p>
+</header>
+
+<main>
+  <!-- 1. 案件入力 -->
+  <section id="s-input">
+    <h2><span class="num">1</span>今回のテーマ・案件</h2>
+    <label class="ttl" for="product">紹介する商品・ジャンル</label>
+    <input type="text" id="product" placeholder="例：高反発マットレス" autocomplete="off">
+    <label class="ttl" for="memo">自分の体験談・こだわりメモ
+      <span class="hint">実際に感じたことだけ。ここにないことはAIに作らせません。</span>
+    </label>
+    <textarea id="memo" placeholder="例：夜勤明けの昼寝でも腰が痛くならない。翌朝の体が軽い。"></textarea>
+    <button type="button" class="btn btn-ghost" id="newCaseBtn">新しい案件にする（入力と決裁をクリア）</button>
+  </section>
+
+  <!-- 2. 指示出し -->
+  <section id="s-staff">
+    <h2><span class="num">2</span>6人のAIスタッフへ指示</h2>
+    <div class="roles" id="roles"></div>
+    <div class="role-info" id="roleInfo"></div>
+    <button type="button" class="btn btn-main" id="copyRoleBtn">選んだ担当の指示文をコピー</button>
+    <details>
+      <summary>指示文の中身を見る</summary>
+      <pre class="preview" id="rolePreview"></pre>
+    </details>
+    <div class="divider"></div>
+    <button type="button" class="btn btn-go" id="copyMeetingBtn">6人全員に一斉会議させる指示文をコピー</button>
+    <details>
+      <summary>会議の指示文の中身を見る</summary>
+      <pre class="preview" id="meetingPreview"></pre>
+    </details>
+  </section>
+
+  <!-- 3. 決裁 -->
+  <section id="s-decision">
+    <h2><span class="num">3</span>社長の最終決裁</h2>
+    <div class="plans" id="plans">
+      <button type="button" class="plan" data-plan="A" aria-pressed="false">A案</button>
+      <button type="button" class="plan" data-plan="B" aria-pressed="false">B案</button>
+      <button type="button" class="plan" data-plan="C" aria-pressed="false">C案</button>
+    </div>
+    <div class="status" id="decisionStatus">まだ決裁していません</div>
+    <label class="ttl" for="decisionMemo">決裁メモ</label>
+    <textarea id="decisionMemo" placeholder="例：B案で。ただし書き出しはA案の2つ目を使う"></textarea>
+    <div class="row">
+      <button type="button" class="btn btn-go" id="copyDecisionBtn">決裁をチームに伝える文をコピー</button>
+    </div>
+    <button type="button" class="btn btn-ghost" id="clearDecisionBtn">決裁を取り消す</button>
+  </section>
+
+  <!-- 4. タスク -->
+  <section id="s-tasks">
+    <h2><span class="num">4</span>秘書担当：予定と改善のタスク</h2>
+    <form class="task-form" id="taskForm" autocomplete="off">
+      <input type="text" id="taskInput" placeholder="やることを入力" enterkeyhint="done">
+      <button type="submit" class="btn btn-main">追加</button>
+    </form>
+    <ul class="tasks" id="taskList"></ul>
+    <div class="task-meta" id="taskMeta"></div>
+    <button type="button" class="btn btn-ghost" id="clearDoneBtn">完了したタスクをまとめて消す</button>
+  </section>
+
+  <!-- 5. リンク -->
+  <section id="s-links">
+    <h2><span class="num">5</span>便利リンク・投稿コピー</h2>
+    <button type="button" class="btn btn-sub" id="copyPostBtn">この6人チーム体制をSNS投稿文としてコピー</button>
+    <details>
+      <summary>投稿文の中身を見る</summary>
+      <pre class="preview" id="postPreview"></pre>
+    </details>
+    <a class="btn btn-main" href="https://tm51427t-ops.github.io/post-maker-/" target="_blank" rel="noopener noreferrer">投稿文メーカーを開く</a>
+  </section>
+
+  <p class="saved" id="savedNote">入力・決裁・タスクはこの端末に自動保存されます</p>
+</main>
+
+<nav aria-label="セクション移動">
+  <div class="in">
+    <a href="#s-input" data-sec="s-input"><span class="ic">📝</span>案件</a>
+    <a href="#s-staff" data-sec="s-staff"><span class="ic">👥</span>指示</a>
+    <a href="#s-decision" data-sec="s-decision"><span class="ic">✅</span>決裁</a>
+    <a href="#s-tasks" data-sec="s-tasks"><span class="ic">📋</span>タスク</a>
+    <a href="#s-links" data-sec="s-links"><span class="ic">🔗</span>リンク</a>
+  </div>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+var KEY = 'aiHenshubuDashboard.v1';
+
+/* ===== 6人のスタッフ ===== */
+var ROLES = [
+  {
+    id:'strategy', no:'①', name:'戦略担当', short:'サイトの設計と方針づくり',
+    mission:'この案件を、誰のどんな問題を解く発信にするかを決め、どこで・どの順番で扱うかの方針を作る',
+    tasks:[
+      'この案件を、誰の・どんな問題を解決する発信か、の1文で定義する。定義できないなら、その理由と僕への質問を書く',
+      '僕の体験談メモのうち、一番信頼につながる部分はどこか。メモから引用して示す',
+      '扱う場所と順番の案（Threads、note、ブログなど）。それぞれの役割を1行で',
+      '今回やらないことを3つまで',
+      'この方針の一番の弱点とリスク'
+    ],
+    output:'各項目3行以内。結論を先に書く。'
+  },
+  {
+    id:'research', no:'②', name:'リサーチ担当', short:'競合と案件の情報集め',
+    mission:'判断の材料になる事実を集める。意見より出典を優先する',
+    tasks:[
+      '楽天市場での同ジャンル商品の価格帯と、売れ筋の特徴（出典URL付き）',
+      'レビューで多い満足点と不満点を、それぞれ3つまで（出典付き）',
+      '同じジャンルを紹介しているSNS投稿や記事の切り口の傾向と、まだ少ない切り口',
+      '楽天アフィリエイトの料率など、収益に関わる条件（公式ページの出典付き）',
+      '僕の体験談メモと重なる満足点・不満点があれば、どれか'
+    ],
+    output:'最後に、主張を1つずつ分けて 根拠あり／要確認／推測 の3分類の表にする。根拠ありはどの出典のどの部分か、要確認は確認先を1行で添える。推測は最終版から外す。ネットを調べられない環境なら、調べられないとはっきり書く。'
+  },
+  {
+    id:'planning', no:'③', name:'企画担当', short:'投稿のネタと切り口',
+    mission:'僕の体験談から、保存やコメントにつながる投稿のネタを出す',
+    tasks:[
+      '投稿ネタを10個。各ネタに、誰のどんな問題か／使う体験談（メモのどの部分か）／なぜ保存やコメントをしたくなるか、を1行ずつ',
+      '各ネタが 有益・共感・驚き のどれに当たるかを付ける',
+      '10個のうち、おすすめ3つとその理由',
+      '体験談が足りなくて作れないネタは、何が足りないかを書く'
+    ],
+    output:'〇〇選、おすすめ5つ、のようなありきたりな型は避ける。表か短い箇条書きで。'
+  },
+  {
+    id:'writer', no:'④', name:'ライター担当', short:'本文と書き出しの案',
+    mission:'Threadsで読まれて信頼される投稿文を書く',
+    tasks:[
+      '1行目の書き出しを5案。それぞれ違う角度で',
+      '本文を 有益・共感・驚き の3パターンで1本ずつ。2投稿に分けるときは、1投稿目に情報の7割、2投稿目に3割。1投稿目だけで完結させず、続きを読みたくなる終わり方にする',
+      '1投稿は500文字以内。ハッシュタグは1つまで。リンクは1投稿目に入れない',
+      '投稿の最後は、一言で答えられる問いで終える',
+      '書いたあと、弱点3つと改善3つを出す。自己採点が80点未満なら直してから出す'
+    ],
+    output:'友達に話すような口調。社名・場所・前職の内部事情など、特定につながることは書かない。広告になる投稿には #PR などの表記を入れる。'
+  },
+  {
+    id:'funnel', no:'⑤', name:'導線担当', short:'案件までの流れの設計',
+    mission:'投稿を見た人が、無理なく案件リンクまでたどり着く流れを作る',
+    tasks:[
+      '投稿 → プロフィール → リンク → 楽天の商品ページ → 購入、までの流れを矢印の箇条書きで示す',
+      '各段階で離脱しそうな理由と、その対策',
+      'リンクの置き場所。リンクは1投稿目に入れず、リプ欄・固定投稿・プロフィールに置く前提で',
+      '見る数字は 閲覧・プロフィール移動・クリック・登録・承認 に分けて、それぞれどこで確認するか',
+      'PR表記の入れ方と、景品表示法・薬機法で気をつける言い方',
+      '詰まりやすい箇所を1つに絞って、最初に直すところ'
+    ],
+    output:'結論を先に。数字の目安を出すときは出典を付け、出典がなければ 推測 と書く。'
+  },
+  {
+    id:'secretary', no:'⑥', name:'秘書担当', short:'予定と改善のタスク管理',
+    mission:'やることを絞り、投稿後の振り返りを回す',
+    tasks:[
+      '今日やることを最大3つ。今のタスクから優先順に選び、理由を1行ずつ',
+      '判断が要ることを1つまで',
+      '今週の予定案を、曜日ごとに1行で。無理のない量にする',
+      '投稿後に見る数字と振り返りの質問（どこで離脱したか／コメントの中身／保存／フォロー／想定と実際の違い）',
+      '同じ直しが2回以上続いているものがあれば、その場の直しではなく手順のほうを直す案'
+    ],
+    output:'短く。結論を先に書く。'
+  }
+];
+
+var READER = '■読者\n交替勤務・立ち仕事・現場仕事をしている人。仕事と家事で忙しく、売り込みには敏感。';
+
+var RULES = [
+  '僕の体験談メモにない経験・数字・場面は作らない。足りないところは空欄のまま残し、僕への質問として最後に並べる',
+  '事実／推測／意見を分けて書く。わからないことは わかりません と書く',
+  '価格・ランキング・料率・規約など変わる情報には出典を付ける。確認できないものは 要確認 と書く',
+  '効果効能をうたう表現（治る・改善する等）は使わない。景品表示法・薬機法に触れそうな言い方があれば指摘する',
+  'AIっぽい定型文（いかがでしたか、〜しましょう！、重要です、さまざま）は使わない',
+  '一人称は僕。かぎかっこは使わない'
+];
+
+/* ===== 指示文を組み立てる ===== */
+function getRole(id){
+  for (var i = 0; i < ROLES.length; i++) if (ROLES[i].id === id) return ROLES[i];
+  return ROLES[0];
+}
+function caseBlock(s){
+  return '■今回の案件\n・紹介する商品・ジャンル：' + (s.product.trim() || '（未入力。最初に僕に聞いて）') +
+    '\n・僕の体験談・こだわりメモ：\n' + (s.memo.trim() || '（まだ書いていない。推測で埋めず、必要なことを僕に質問して）');
+}
+function rulesBlock(){
+  return '■守ってほしいこと\n' + RULES.map(function(t){ return '・' + t; }).join('\n');
+}
+function taskBlock(s){
+  var open = s.tasks.filter(function(t){ return !t.done; });
+  var done = s.tasks.filter(function(t){ return t.done; });
+  var out = '■今のタスク（司令塔ダッシュボードより）\n未完了：\n';
+  out += open.length ? open.map(function(t){ return '・' + t.text; }).join('\n') : '・なし';
+  out += '\n完了：\n';
+  out += done.length ? done.map(function(t){ return '・' + t.text; }).join('\n') : '・なし';
+  return out;
+}
+function decisionBlock(s){
+  var d = s.decision;
+  if (!d.plan) return '■直近の決裁\nまだ決裁なし';
+  return '■直近の決裁\n' + d.plan + '案で進める（' + d.at + '）' + (d.memo.trim() ? '\n決裁メモ：' + d.memo.trim() : '');
+}
+
+function buildRolePrompt(roleId, s){
+  var r = getRole(roleId);
+  var L = [];
+  L.push('あなたは僕のアフィリエイト編集部の ' + r.no + r.name + '（' + r.short + '）です。');
+  L.push('役割：' + r.mission);
+  L.push('');
+  L.push(caseBlock(s));
+  L.push('');
+  L.push(READER);
+  L.push('');
+  if (r.id === 'secretary') {
+    L.push(taskBlock(s));
+    L.push('');
+    L.push(decisionBlock(s));
+    L.push('');
+  }
+  L.push('■やってほしいこと');
+  r.tasks.forEach(function(t, i){ L.push((i + 1) + '. ' + t); });
+  L.push('');
+  L.push(rulesBlock());
+  L.push('');
+  L.push('■出し方');
+  L.push(r.output);
+  return L.join('\n');
+}
+
+function buildMeetingPrompt(s){
+  var L = [];
+  L.push('あなたは僕のアフィリエイト編集部です。次の6人のスタッフを1人ずつ演じて、会議をしてください。');
+  ROLES.forEach(function(r){ L.push(r.no + ' ' + r.name + '：' + r.mission); });
+  L.push('');
+  L.push(caseBlock(s));
+  L.push('');
+  L.push(READER);
+  L.push('');
+  L.push('■会議の進め方');
+  L.push('1. 6人が順番に、自分の担当の視点で、チャンス・リスク・やるべきことを3行以内で発言する');
+  L.push('2. 意見がぶつかるところは、どちらの根拠が強いかを1行で整理する');
+  L.push('3. 会議の結論として、A案・B案・C案の3つを出す。3案は切り口がはっきり違うものにする。各案に入れること：');
+  L.push('　・誰の、どんな問題を解く案か（1文）');
+  L.push('　・使う体験談（メモのどの部分か）');
+  L.push('　・投稿の切り口と、書き出しの1行');
+  L.push('　・案件リンクまでの導線');
+  L.push('　・一番のリスク');
+  L.push('　・最初の一歩（今日できること）');
+  L.push('4. 3案を、信頼につながるか／今の僕が実行できるか／収益につながるか、で比べた表を付ける。推測を含む評価には 推測 と書く');
+  L.push('5. 参考として、編集部としての推し案を1つだけ、理由1行で書く（決めるのは僕）');
+  L.push('6. 体験談が足りないところは作らず、僕への質問として並べる');
+  L.push('7. 最後は必ず、社長、どれで進めますか？ の一文で終える');
+  L.push('');
+  L.push(rulesBlock());
+  return L.join('\n');
+}
+
+function buildDecisionPrompt(s){
+  var d = s.decision;
+  var L = [];
+  L.push('社長の決裁です。');
+  L.push('・採用：' + d.plan + '案');
+  L.push('・決裁メモ：' + (d.memo.trim() || 'なし'));
+  L.push('・案件：' + (s.product.trim() || '（未入力）'));
+  L.push('');
+  L.push('この決裁で進めてください。');
+  L.push('1. 採用した案を、今日から動ける手順に分ける（最大5ステップ）');
+  L.push('2. 決裁メモの指示を最優先で反映する');
+  L.push('3. 不採用の案から使える要素があれば、1つだけ挙げる');
+  L.push('4. 進める前に確認が必要なこと（体験談の不足など）があれば、先に質問する');
+  L.push('');
+  L.push(rulesBlock());
+  return L.join('\n');
+}
+
+function buildTeamPost(s){
+  var L = [];
+  L.push('副業のアフィリエイト、AIに6つの役割を分けてみた。');
+  L.push('');
+  L.push('①戦略：誰のどんな悩みを解くか決める');
+  L.push('②リサーチ：競合と案件を調べる');
+  L.push('③企画：投稿のネタと切り口を出す');
+  L.push('④ライター：書き出しと本文の案を書く');
+  L.push('⑤導線：投稿からリンクまでの流れを組む');
+  L.push('⑥秘書：予定と振り返りを回す');
+  L.push('');
+  L.push('6人に会議させて、A・B・Cの3案を出してもらう。');
+  L.push('僕がやるのは、どれで行くか決めることだけ。');
+  if (s.product.trim()) {
+    L.push('今回のテーマは、' + s.product.trim() + '。');
+  }
+  L.push('');
+  L.push('ただ、体験談だけはAIに作らせない。');
+  L.push('そこは自分の言葉で書く。');
+  L.push('');
+  L.push('【ここに実体験をひとこと：なぜこの形にしたか】');
+  L.push('');
+  L.push('AIに任せたいのは、この中だとどれ？');
+  return L.join('\n');
+}
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.__dash = { ROLES:ROLES, buildRolePrompt:buildRolePrompt, buildMeetingPrompt:buildMeetingPrompt,
+    buildDecisionPrompt:buildDecisionPrompt, buildTeamPost:buildTeamPost };
+}
+if (typeof document === 'undefined') return;
+
+/* ===== 状態と保存 ===== */
+var state = { product:'', memo:'', role:'strategy', decision:{ plan:'', memo:'', at:'' }, tasks:[] };
+
+function load(){
+  try {
+    var d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!d || typeof d !== 'object') return;
+    if (typeof d.product === 'string') state.product = d.product;
+    if (typeof d.memo === 'string') state.memo = d.memo;
+    if (typeof d.role === 'string') state.role = getRole(d.role).id;
+    if (d.decision && typeof d.decision === 'object') {
+      state.decision.plan = /^[ABC]$/.test(d.decision.plan) ? d.decision.plan : '';
+      state.decision.memo = typeof d.decision.memo === 'string' ? d.decision.memo : '';
+      state.decision.at = typeof d.decision.at === 'string' ? d.decision.at : '';
+    }
+    if (Array.isArray(d.tasks)) {
+      state.tasks = d.tasks.filter(function(t){ return t && typeof t.text === 'string'; })
+        .map(function(t){ return { id:String(t.id || newId()), text:t.text, done:!!t.done }; });
+    }
+  } catch(e) {}
+}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch(e) { $('savedNote').textContent = 'この環境では自動保存が使えません'; }
+}
+function newId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function pad(n){ return (n < 10 ? '0' : '') + n; }
+function stamp(){
+  var d = new Date();
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+/* ===== 画面部品 ===== */
+var $ = function(id){ return document.getElementById(id); };
+
+var toastTimer;
+function toast(msg){
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+function fallbackCopy(text){
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+function copyText(text, msg){
+  var done = function(ok){ toast(ok ? (msg || 'コピーしました！') : 'コピーできませんでした'); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ done(fallbackCopy(text)); });
+  } else {
+    done(fallbackCopy(text));
+  }
+}
+
+/* --- 役職ボタン --- */
+function renderRoles(){
+  var box = $('roles');
+  box.innerHTML = '';
+  ROLES.forEach(function(r){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'role';
+    b.setAttribute('aria-pressed', r.id === state.role ? 'true' : 'false');
+    var bt = document.createElement('b'); bt.textContent = r.no + ' ' + r.name;
+    var sp = document.createElement('span'); sp.textContent = r.short;
+    b.appendChild(bt); b.appendChild(sp);
+    b.addEventListener('click', function(){
+      state.role = r.id; save(); renderRoles(); refreshPreviews();
+    });
+    box.appendChild(b);
+  });
+  var cur = getRole(state.role);
+  var info = $('roleInfo');
+  info.innerHTML = '';
+  var st = document.createElement('strong'); st.textContent = cur.no + ' ' + cur.name;
+  info.appendChild(st);
+  info.appendChild(document.createTextNode('：' + cur.mission));
+}
+
+function refreshPreviews(){
+  $('rolePreview').textContent = buildRolePrompt(state.role, state);
+  $('meetingPreview').textContent = buildMeetingPrompt(state);
+  $('postPreview').textContent = buildTeamPost(state);
+}
+
+/* --- 決裁 --- */
+function renderDecision(){
+  var d = state.decision;
+  Array.prototype.forEach.call(document.querySelectorAll('.plan'), function(b){
+    b.setAttribute('aria-pressed', b.getAttribute('data-plan') === d.plan ? 'true' : 'false');
+  });
+  var st = $('decisionStatus');
+  if (d.plan) {
+    st.textContent = '決裁：' + d.plan + '案で進める（' + d.at + '）';
+    st.classList.add('on');
+  } else {
+    st.textContent = 'まだ決裁していません';
+    st.classList.remove('on');
+  }
+}
+
+/* --- タスク --- */
+function renderTasks(){
+  var ul = $('taskList');
+  ul.innerHTML = '';
+  if (!state.tasks.length) {
+    var e = document.createElement('li');
+    e.className = 'empty';
+    e.textContent = 'まだタスクはありません';
+    ul.appendChild(e);
+  }
+  state.tasks.forEach(function(t){
+    var li = document.createElement('li');
+    li.className = 'task' + (t.done ? ' done' : '');
+    var cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = t.done;
+    cb.setAttribute('aria-label', '完了：' + t.text);
+    cb.addEventListener('change', function(){
+      t.done = cb.checked; save(); renderTasks(); refreshPreviews();
+    });
+    var tx = document.createElement('span');
+    tx.className = 't'; tx.textContent = t.text;
+    tx.addEventListener('click', function(){ cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); });
+    var del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = '✕';
+    del.setAttribute('aria-label', '削除：' + t.text);
+    del.addEventListener('click', function(){
+      if (!window.confirm('このタスクを消しますか？\n' + t.text)) return;
+      state.tasks = state.tasks.filter(function(x){ return x.id !== t.id; });
+      save(); renderTasks(); refreshPreviews(); toast('消しました');
+    });
+    li.appendChild(cb); li.appendChild(tx); li.appendChild(del);
+    ul.appendChild(li);
+  });
+  var open = state.tasks.filter(function(t){ return !t.done; }).length;
+  var done = state.tasks.length - open;
+  $('taskMeta').textContent = state.tasks.length ? '残り ' + open + ' 件／完了 ' + done + ' 件' : '';
+  $('clearDoneBtn').style.display = done ? '' : 'none';
+}
+
+/* ===== イベント ===== */
+function bindInputs(){
+  var p = $('product'), m = $('memo'), dm = $('decisionMemo');
+  p.value = state.product; m.value = state.memo; dm.value = state.decision.memo;
+  p.addEventListener('input', function(){ state.product = p.value; save(); refreshPreviews(); });
+  m.addEventListener('input', function(){ state.memo = m.value; save(); refreshPreviews(); });
+  dm.addEventListener('input', function(){ state.decision.memo = dm.value; save(); });
+}
+
+$('copyRoleBtn').addEventListener('click', function(){
+  var r = getRole(state.role);
+  var empty = !state.product.trim() && r.id !== 'secretary';
+  copyText(buildRolePrompt(state.role, state), empty ? r.name + 'の指示文をコピー（商品が未入力です）' : r.name + 'の指示文をコピーしました！');
+});
+$('copyMeetingBtn').addEventListener('click', function(){
+  copyText(buildMeetingPrompt(state), state.product.trim() ? '一斉会議の指示文をコピーしました！' : '会議の指示文をコピー（商品が未入力です）');
+});
+
+Array.prototype.forEach.call(document.querySelectorAll('.plan'), function(b){
+  b.addEventListener('click', function(){
+    var plan = b.getAttribute('data-plan');
+    if (state.decision.plan === plan) return;
+    state.decision.plan = plan;
+    state.decision.at = stamp();
+    save(); renderDecision(); refreshPreviews();
+    toast(plan + '案で決裁しました');
+  });
+});
+$('copyDecisionBtn').addEventListener('click', function(){
+  if (!state.decision.plan) { toast('A・B・Cのどれかを選んでください'); return; }
+  copyText(buildDecisionPrompt(state), '決裁の文をコピーしました！');
+});
+$('clearDecisionBtn').addEventListener('click', function(){
+  if (!state.decision.plan && !state.decision.memo) return;
+  if (!window.confirm('決裁と決裁メモを取り消しますか？')) return;
+  state.decision = { plan:'', memo:'', at:'' };
+  $('decisionMemo').value = '';
+  save(); renderDecision(); refreshPreviews(); toast('決裁を取り消しました');
+});
+
+$('newCaseBtn').addEventListener('click', function(){
+  if (!window.confirm('商品・体験談メモ・決裁をクリアします。タスクは残ります。よろしいですか？')) return;
+  state.product = ''; state.memo = ''; state.decision = { plan:'', memo:'', at:'' };
+  $('product').value = ''; $('memo').value = ''; $('decisionMemo').value = '';
+  save(); renderDecision(); refreshPreviews(); toast('新しい案件にしました');
+});
+
+$('taskForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var inp = $('taskInput');
+  var text = inp.value.trim();
+  if (!text) { toast('やることを入力してください'); return; }
+  state.tasks.push({ id:newId(), text:text, done:false });
+  inp.value = '';
+  save(); renderTasks(); refreshPreviews(); toast('追加しました');
+});
+$('clearDoneBtn').addEventListener('click', function(){
+  var n = state.tasks.filter(function(t){ return t.done; }).length;
+  if (!n || !window.confirm('完了したタスク ' + n + ' 件を消しますか？')) return;
+  state.tasks = state.tasks.filter(function(t){ return !t.done; });
+  save(); renderTasks(); refreshPreviews(); toast(n + '件消しました');
+});
+
+$('copyPostBtn').addEventListener('click', function(){
+  copyText(buildTeamPost(state), '投稿文をコピーしました！【】の中を書き換えてから投稿してね');
+});
+
+/* --- 下部ナビの現在地 --- */
+function setupNav(){
+  var links = document.querySelectorAll('nav a');
+  function setActive(id){
+    Array.prototype.forEach.call(links, function(a){
+      a.classList.toggle('active', a.getAttribute('data-sec') === id);
+    });
+  }
+  setActive('s-input');
+  if (!('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){ if (en.isIntersecting) setActive(en.target.id); });
+  }, { rootMargin:'-40% 0px -55% 0px' });
+  ['s-input','s-staff','s-decision','s-tasks','s-links'].forEach(function(id){ io.observe($(id)); });
+}
+
+/* ===== 起動 ===== */
+load();
+bindInputs();
+renderRoles();
+renderDecision();
+renderTasks();
+refreshPreviews();
+setupNav();
+})();
+</script>
+</body>
+</html>
