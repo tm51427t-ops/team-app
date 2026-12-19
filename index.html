@@ -160,6 +160,12 @@ nav a.active{color:var(--accent)}
       <pre class="preview" id="rolePreview"></pre>
     </details>
     <div class="divider"></div>
+    <button type="button" class="btn btn-sub" id="copyNicheBtn">② 出口逆算・穴場リサーチの指示文をコピー</button>
+    <details>
+      <summary>穴場リサーチの指示文の中身を見る</summary>
+      <pre class="preview" id="nichePreview"></pre>
+    </details>
+    <div class="divider"></div>
     <button type="button" class="btn btn-go" id="copyMeetingBtn">6人全員に一斉会議させる指示文をコピー</button>
     <details>
       <summary>会議の指示文の中身を見る</summary>
@@ -256,22 +262,25 @@ var ROLES = [
   },
   {
     id:'planning', no:'③', name:'企画担当', short:'投稿のネタと切り口',
-    mission:'僕の体験談から、保存やコメントにつながる投稿のネタを出す',
+    mission:'スペック紹介ではなく、読者が買う直前に抱えている悩みから逆算して、体験談LPまで読んでもらう企画を作る',
     tasks:[
-      '投稿ネタを10個。各ネタに、誰のどんな問題か／使う体験談（メモのどの部分か）／なぜ保存やコメントをしたくなるか、を1行ずつ',
-      '各ネタが 有益・共感・驚き のどれに当たるかを付ける',
-      '10個のうち、おすすめ3つとその理由',
-      '体験談が足りなくて作れないネタは、何が足りないかを書く'
+      '読者が買う直前に抱えている悩みを3つ挙げる（例：自分の体に合うか不安、高い買い物で失敗したくない）。推測なら 推測 と書く',
+      '次の逆算ルートで、A案・B案・C案の3つを出す。①買う直前の悩みへの共感 → ②なぜそれが解決に近づくのか（僕の使用感ベースで。メモのどの部分を使うか示す） → ③体験談LPへの誘導（どの一文でLPを読みたくさせるか）',
+      '各案に、誰の・どんな悩みを解く企画か、の1文と、有益・共感・驚き のどれに当たるかを付ける',
+      '3案を、共感の強さ／体験談の使いやすさ／LPへの流れの自然さ、で比べた表を付ける',
+      '体験談が足りなくて作れない部分は、何が足りないかを書く'
     ],
-    output:'〇〇選、おすすめ5つ、のようなありきたりな型は避ける。表か短い箇条書きで。'
+    output:'スペックの羅列、〇〇選、おすすめ5つ、のようなありきたりな型は避ける。表と短い箇条書きで。'
   },
   {
     id:'writer', no:'④', name:'ライター担当', short:'本文と書き出しの案',
     mission:'Threadsで読まれて信頼される投稿文を書く',
     tasks:[
+      '構成は必ず、買う直前の悩みへの共感 → なぜそれが解決に近づくのか（僕の使用感ベース） → 体験談LPへの誘導、の順にする。スペックの紹介から始めない',
+      'この構成でA案・B案・C案の3本を書く。3本は、どの悩みに共感するかをはっきり変える',
       '1行目の書き出しを5案。それぞれ違う角度で',
-      '本文を 有益・共感・驚き の3パターンで1本ずつ。2投稿に分けるときは、1投稿目に情報の7割、2投稿目に3割。1投稿目だけで完結させず、続きを読みたくなる終わり方にする',
-      '1投稿は500文字以内。ハッシュタグは1つまで。リンクは1投稿目に入れない',
+      'A・B・Cは 有益・共感・驚き の3パターンに分ける。2投稿に分けるときは、1投稿目に情報の7割、2投稿目に3割。1投稿目だけで完結させず、続きを読みたくなる終わり方にする',
+      '1投稿は500文字以内。ハッシュタグは1つまで。リンク（体験談LPや案件）は1投稿目に入れず、【PR】を付けてリプ欄に置く',
       '投稿の最後は、一言で答えられる問いで終える',
       '書いたあと、弱点3つと改善3つを出す。自己採点が80点未満なら直してから出す'
     ],
@@ -310,7 +319,7 @@ var RULES = [
   '僕の体験談メモにない経験・数字・場面は作らない。足りないところは空欄のまま残し、僕への質問として最後に並べる',
   '事実／推測／意見を分けて書く。わからないことは わかりません と書く',
   '価格・ランキング・料率・規約など変わる情報には出典を付ける。確認できないものは 要確認 と書く',
-  '効果効能をうたう表現（治る・改善する等）は使わない。景品表示法・薬機法に触れそうな言い方があれば指摘する',
+  '薬機法・景品表示法を守る。効能効果の断定（治る・改善する・疲労回復・不眠解消など）や、絶対に稼げる・絶対に治る・100%・日本一・最安値のような根拠のない煽り表現は使わない。使用感と快適さの言葉で書き、触れそうな言い方があれば指摘する',
   'AIっぽい定型文（いかがでしたか、〜しましょう！、重要です、さまざま）は使わない',
   '一人称は僕。かぎかっこは使わない'
 ];
@@ -365,6 +374,36 @@ function buildRolePrompt(roleId, s){
   L.push('');
   L.push('■出し方');
   L.push(r.output);
+  return L.join('\n');
+}
+
+function buildNicheResearchPrompt(s){
+  var g = s.product.trim() || '（未入力。最初に僕にジャンルを聞いて）';
+  var L = [];
+  L.push('あなたは僕のアフィリエイト編集部の ②リサーチ担当です。今回は 出口逆算・穴場リサーチ をしてください。');
+  L.push('出口（読者が買う直前の状態）から逆算して、大手メディアと戦わずにすむ穴場を見つけるのが目的です。');
+  L.push('');
+  L.push('■ジャンル：' + g);
+  L.push('■僕の体験談・こだわりメモ：');
+  L.push(s.memo.trim() || '（まだ書いていない。推測で埋めず、必要なことを僕に質問して）');
+  L.push('');
+  L.push(READER);
+  L.push('');
+  L.push('■出してほしいもの（3つとも表で）');
+  L.push('表1：大手メディアが独占していない、個人SNS向けのニッチな切り口を3案');
+  L.push('　列：切り口／誰のどんな悩みか／大手が拾いにくい理由／僕の体験談のどこが使えるか');
+  L.push('表2：読者が商品を買う直前に抱えている具体的な悩みと、そのとき検索しそうな言葉');
+  L.push('　列：買う直前の悩み／検索しそうな言葉／その悩みが出る場面／根拠（出典URL）または 推測');
+  L.push('表3：競合の失敗パターンと、経験者だからこそ語れる差別化ポイント');
+  L.push('　列：競合の失敗パターン／読者が離れる理由／経験者として語れる差別化（体験談メモのどの部分か）');
+  L.push('');
+  L.push('■調べ方の約束');
+  L.push('・検索ボリュームや売れ行きなどの数字は、出典がなければ書かない。出典のない推定には 推測 と書く');
+  L.push('・ネットを調べられない環境なら、調べられないとはっきり書き、表の根拠の列は 推測 にする');
+  L.push('・差別化ポイントは僕の体験談メモにあることだけ。メモにない経験は作らない');
+  L.push('・最後に、3つの表から一番の穴場を1つだけ選び、理由を1行で書く（決めるのは僕）');
+  L.push('');
+  L.push(rulesBlock());
   return L.join('\n');
 }
 
@@ -442,7 +481,7 @@ function buildTeamPost(s){
 
 if (typeof globalThis !== 'undefined') {
   globalThis.__dash = { ROLES:ROLES, buildRolePrompt:buildRolePrompt, buildMeetingPrompt:buildMeetingPrompt,
-    buildDecisionPrompt:buildDecisionPrompt, buildTeamPost:buildTeamPost };
+    buildDecisionPrompt:buildDecisionPrompt, buildTeamPost:buildTeamPost, buildNicheResearchPrompt:buildNicheResearchPrompt };
 }
 if (typeof document === 'undefined') return;
 
@@ -538,6 +577,7 @@ function renderRoles(){
 function refreshPreviews(){
   $('rolePreview').textContent = buildRolePrompt(state.role, state);
   $('meetingPreview').textContent = buildMeetingPrompt(state);
+  $('nichePreview').textContent = buildNicheResearchPrompt(state);
   $('postPreview').textContent = buildTeamPost(state);
 }
 
@@ -609,6 +649,9 @@ $('copyRoleBtn').addEventListener('click', function(){
   var r = getRole(state.role);
   var empty = !state.product.trim() && r.id !== 'secretary';
   copyText(buildRolePrompt(state.role, state), empty ? r.name + 'の指示文をコピー（商品が未入力です）' : r.name + 'の指示文をコピーしました！');
+});
+$('copyNicheBtn').addEventListener('click', function(){
+  copyText(buildNicheResearchPrompt(state), state.product.trim() ? '穴場リサーチの指示文をコピーしました！' : '穴場リサーチをコピー（ジャンルが未入力です）');
 });
 $('copyMeetingBtn').addEventListener('click', function(){
   copyText(buildMeetingPrompt(state), state.product.trim() ? '一斉会議の指示文をコピーしました！' : '会議の指示文をコピー（商品が未入力です）');
