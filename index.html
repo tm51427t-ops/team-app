@@ -128,6 +128,26 @@ nav a.active{color:var(--accent)}
 }
 .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
 .saved{font-size:12px; color:var(--sub); text-align:center; margin:4px 0 0}
+
+/* NGワードチェック */
+.ng-check{display:none; margin-top:8px; padding:10px 12px; border-radius:10px; font-size:14px; line-height:1.6}
+.ng-check.ng{display:block; background:#fdecea; color:#c0392b; border:1px solid #f2c4be}
+.ng-check.ok{display:block; background:var(--go-soft); color:var(--go); font-weight:700}
+.ng-check b{font-weight:800}
+
+/* 過去の案件履歴 */
+.history{margin-top:12px; border:1px solid var(--line); border-radius:12px; padding:0 12px; background:#f8f9fb}
+.history summary{padding:12px 0; min-height:48px; display:flex; align-items:center; font-size:15px; font-weight:700; color:var(--accent); cursor:pointer}
+.history-list{list-style:none; margin:0; padding:0 0 4px}
+.h-item{border-top:1px solid var(--line); padding:12px 0}
+.h-meta{font-size:12px; color:var(--sub)}
+.h-title{font-size:16px; font-weight:800; margin:2px 0}
+.h-dec{font-size:13px; font-weight:700; color:var(--go)}
+.h-dec.none{color:var(--sub); font-weight:400}
+.h-memo{font-size:13px; color:var(--sub); line-height:1.6; margin-top:4px; white-space:pre-wrap; word-break:break-word}
+.h-actions{display:flex; gap:8px; margin-top:8px}
+.h-actions .btn{margin-top:0; min-height:44px; font-size:14px}
+.h-empty{font-size:14px; color:var(--sub); padding:10px 0 12px; border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -145,8 +165,13 @@ nav a.active{color:var(--accent)}
     <label class="ttl" for="memo">自分の体験談・こだわりメモ
       <span class="hint">実際に感じたことだけ。ここにないことはAIに作らせません。</span>
     </label>
-    <textarea id="memo" placeholder="例：夜勤明けの昼寝でも腰が痛くならない。翌朝の体が軽い。"></textarea>
-    <button type="button" class="btn btn-ghost" id="newCaseBtn">新しい案件にする（入力と決裁をクリア）</button>
+    <textarea id="memo" placeholder="例：夜勤明けの昼寝でも寝返りが打ちやすい。横になったときの寝心地がいい。"></textarea>
+    <div class="ng-check" id="ngCheck" aria-live="polite"></div>
+    <button type="button" class="btn btn-ghost" id="newCaseBtn">新しい案件にする（履歴に保存してクリア）</button>
+    <details class="history" id="historyBox">
+      <summary>過去の案件履歴（<span id="historyCount">0</span>件）</summary>
+      <ul class="history-list" id="historyList"></ul>
+    </details>
   </section>
 
   <!-- 2. 指示出し -->
@@ -334,6 +359,9 @@ function caseBlock(s){
   return '■今回の案件\n・紹介する商品・ジャンル：' + (s.product.trim() || '（未入力。最初に僕に聞いて）') +
     '\n・僕の体験談・こだわりメモ：\n' + (s.memo.trim() || '（まだ書いていない。推測で埋めず、必要なことを僕に質問して）');
 }
+var FINAL_RULE = '■最後に必ず守ること\n既存のテンプレートやAI特有の定型文（いかがでしたか、〜しましょう！、重要です、さまざま）を徹底排除し、体験談メモにない事実や感情は一切作らないこと。';
+function withFinal(text){ return text + '\n\n' + FINAL_RULE; }
+
 function rulesBlock(){
   return '■守ってほしいこと\n' + RULES.map(function(t){ return '・' + t; }).join('\n');
 }
@@ -375,7 +403,7 @@ function buildRolePrompt(roleId, s){
   L.push('');
   L.push('■出し方');
   L.push(r.output);
-  return L.join('\n');
+  return withFinal(L.join('\n'));
 }
 
 function buildNicheResearchPrompt(s){
@@ -405,7 +433,7 @@ function buildNicheResearchPrompt(s){
   L.push('・最後に、3つの表から一番の穴場を1つだけ選び、理由を1行で書く（決めるのは僕）');
   L.push('');
   L.push(rulesBlock());
-  return L.join('\n');
+  return withFinal(L.join('\n'));
 }
 
 function buildMeetingPrompt(s){
@@ -433,7 +461,7 @@ function buildMeetingPrompt(s){
   L.push('7. 最後は必ず、社長、どれで進めますか？ の一文で終える');
   L.push('');
   L.push(rulesBlock());
-  return L.join('\n');
+  return withFinal(L.join('\n'));
 }
 
 function buildDecisionPrompt(s){
@@ -451,7 +479,7 @@ function buildDecisionPrompt(s){
   L.push('4. 進める前に確認が必要なこと（体験談の不足など）があれば、先に質問する');
   L.push('');
   L.push(rulesBlock());
-  return L.join('\n');
+  return withFinal(L.join('\n'));
 }
 
 function buildTeamPost(s){
@@ -637,12 +665,154 @@ function renderTasks(){
   $('clearDoneBtn').style.display = done ? '' : 'none';
 }
 
+/* ===== 体験談メモのNGワードチェック ===== */
+var NG_STRONG = [
+  { re:/治る|治った|治り|治す|治せ/g, w:'治る' },
+  { re:/疲労回復/g, w:'疲労回復' },
+  { re:/不眠(?:が|を)?解消/g, w:'不眠解消' },
+  { re:/絶対/g, w:'絶対' },
+  { re:/[1１]\s*[0０]\s*[0０]\s*[%％]|百パーセント/g, w:'100%' },
+  { re:/最安値?/g, w:'最安値' },
+  { re:/日本一/g, w:'日本一' },
+  { re:/必ず/g, w:'必ず' },
+  { re:/最強/g, w:'最強' },
+  { re:/効く|効いた|効き目/g, w:'効く' },
+  { re:/自律神経/g, w:'自律神経' },
+  { re:/血行|血流/g, w:'血行' },
+  { re:/今だけ|期間限定/g, w:'今だけ・限定' },
+  { re:/No\.?\s*1|ナンバーワン/gi, w:'No.1' }
+];
+var NG_SOFT = [
+  { re:/改善/g, w:'改善' },
+  { re:/解消/g, w:'解消' },
+  { re:/効果/g, w:'効果' },
+  { re:/回復/g, w:'回復' },
+  { re:/予防/g, w:'予防' }
+];
+function findNg(text){
+  var hits = [], rest = text;
+  NG_STRONG.forEach(function(r){ if (rest.match(r.re)) { hits.push(r.w); rest = rest.replace(r.re, '　'); } });
+  NG_SOFT.forEach(function(r){ if (rest.match(r.re)) hits.push(r.w); });
+  return hits;
+}
+function checkMemo(){
+  var box = $('ngCheck');
+  var text = state.memo;
+  var hits = findNg(text);
+  box.innerHTML = '';
+  if (hits.length) {
+    box.className = 'ng-check ng';
+    box.appendChild(document.createTextNode('⚠ 薬機法・景品表示法に触れそうな言葉：'));
+    var b = document.createElement('b'); b.textContent = hits.join('、');
+    box.appendChild(b);
+    box.appendChild(document.createTextNode('。効き目を言い切らず、使ってみた感じの言い方に変えると安全です（例：寝返りが打ちやすい、横になったときの寝心地がいい）。'));
+  } else if (text.trim()) {
+    box.className = 'ng-check ok';
+    box.textContent = '✓ NGワードは見つかりませんでした';
+  } else {
+    box.className = 'ng-check';
+  }
+}
+
+/* ===== 過去の案件履歴 ===== */
+var HKEY = 'aiHenshubuDashboard.history.v1';
+var HMAX = 50;
+var caseHistory = [];
+function loadHistory(){
+  try {
+    var h = JSON.parse(localStorage.getItem(HKEY) || '[]');
+    if (Array.isArray(h)) {
+      caseHistory = h.filter(function(x){ return x && typeof x === 'object'; }).map(function(x){
+        var d = x.decision || {};
+        return { id:String(x.id || newId()), savedAt:String(x.savedAt || ''), product:String(x.product || ''), memo:String(x.memo || ''),
+          decision:{ plan:/^[ABC]$/.test(d.plan) ? d.plan : '', memo:String(d.memo || ''), at:String(d.at || '') } };
+      });
+    }
+  } catch(e) {}
+}
+function saveHistory(){
+  try { localStorage.setItem(HKEY, JSON.stringify(caseHistory)); return true; }
+  catch(e) { toast('履歴を保存できませんでした'); return false; }
+}
+function fullStamp(){
+  var d = new Date();
+  return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function hasContent(){
+  return !!(state.product.trim() || state.memo.trim() || state.decision.plan || state.decision.memo.trim());
+}
+function sameCase(a, b){
+  return a.product === b.product && a.memo === b.memo && a.decision.plan === b.decision.plan && a.decision.memo === b.decision.memo;
+}
+function archiveCurrent(){
+  if (!hasContent()) return true;
+  var snap = { id:newId(), savedAt:fullStamp(), product:state.product, memo:state.memo,
+    decision:{ plan:state.decision.plan, memo:state.decision.memo, at:state.decision.at } };
+  if (caseHistory.some(function(h){ return sameCase(h, snap); })) return true;
+  caseHistory.unshift(snap);
+  if (caseHistory.length > HMAX) caseHistory.length = HMAX;
+  return saveHistory();
+}
+function clip(t, n){ t = t.trim(); var a = Array.from(t); return a.length > n ? a.slice(0, n).join('') + '…' : t; }
+function renderHistory(){
+  $('historyCount').textContent = caseHistory.length;
+  var ul = $('historyList');
+  ul.innerHTML = '';
+  if (!caseHistory.length) {
+    var e = document.createElement('li');
+    e.className = 'h-empty';
+    e.textContent = 'まだ履歴はありません。新しい案件にする を押すと、その時点の案件がここに残ります。';
+    ul.appendChild(e);
+    return;
+  }
+  caseHistory.forEach(function(h){
+    var li = document.createElement('li');
+    li.className = 'h-item';
+    var meta = document.createElement('div'); meta.className = 'h-meta'; meta.textContent = '保存：' + h.savedAt;
+    var title = document.createElement('div'); title.className = 'h-title'; title.textContent = h.product.trim() || '（商品・ジャンルなし）';
+    var dec = document.createElement('div');
+    dec.className = 'h-dec' + (h.decision.plan ? '' : ' none');
+    dec.textContent = h.decision.plan ? '決裁：' + h.decision.plan + '案（' + h.decision.at + '）' + (h.decision.memo.trim() ? '／' + clip(h.decision.memo, 40) : '') : '決裁なし';
+    var memo = document.createElement('div'); memo.className = 'h-memo'; memo.textContent = h.memo.trim() ? clip(h.memo, 90) : '体験談メモなし';
+    var act = document.createElement('div'); act.className = 'h-actions';
+    var rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn btn-sub'; rb.textContent = 'この案件を復元';
+    rb.addEventListener('click', function(){ restoreCase(h.id); });
+    var db = document.createElement('button'); db.type = 'button'; db.className = 'btn btn-ghost'; db.textContent = '履歴から消す';
+    db.addEventListener('click', function(){
+      if (!window.confirm('この履歴を消しますか？\n' + (h.product.trim() || '（商品・ジャンルなし）'))) return;
+      caseHistory = caseHistory.filter(function(x){ return x.id !== h.id; });
+      saveHistory(); renderHistory(); toast('履歴を消しました');
+    });
+    act.appendChild(rb); act.appendChild(db);
+    li.appendChild(meta); li.appendChild(title); li.appendChild(dec); li.appendChild(memo); li.appendChild(act);
+    ul.appendChild(li);
+  });
+}
+function setCaseFields(product, memo, decision){
+  state.product = product; state.memo = memo;
+  state.decision = { plan:decision.plan, memo:decision.memo, at:decision.at };
+  $('product').value = product; $('memo').value = memo; $('decisionMemo').value = decision.memo;
+  save(); renderDecision(); refreshPreviews(); checkMemo();
+}
+function restoreCase(id){
+  var h = null;
+  caseHistory.forEach(function(x){ if (x.id === id) h = x; });
+  if (!h) return;
+  var msg = hasContent() ? '今の案件を履歴に保存してから、この案件を復元します。よろしいですか？' : 'この案件を復元しますか？';
+  if (!window.confirm(msg)) return;
+  if (!archiveCurrent() && !window.confirm('今の案件を履歴に保存できませんでした。保存せずに復元しますか？')) return;
+  setCaseFields(h.product, h.memo, h.decision);
+  renderHistory();
+  toast('案件を復元しました');
+  $('s-input').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
 /* ===== イベント ===== */
 function bindInputs(){
   var p = $('product'), m = $('memo'), dm = $('decisionMemo');
   p.value = state.product; m.value = state.memo; dm.value = state.decision.memo;
   p.addEventListener('input', function(){ state.product = p.value; save(); refreshPreviews(); });
-  m.addEventListener('input', function(){ state.memo = m.value; save(); refreshPreviews(); });
+  m.addEventListener('input', function(){ state.memo = m.value; save(); refreshPreviews(); checkMemo(); });
   dm.addEventListener('input', function(){ state.decision.memo = dm.value; save(); });
 }
 
@@ -681,10 +851,12 @@ $('clearDecisionBtn').addEventListener('click', function(){
 });
 
 $('newCaseBtn').addEventListener('click', function(){
-  if (!window.confirm('商品・体験談メモ・決裁をクリアします。タスクは残ります。よろしいですか？')) return;
-  state.product = ''; state.memo = ''; state.decision = { plan:'', memo:'', at:'' };
-  $('product').value = ''; $('memo').value = ''; $('decisionMemo').value = '';
-  save(); renderDecision(); refreshPreviews(); toast('新しい案件にしました');
+  if (!hasContent()) { toast('今の案件は空なので、そのまま使えます'); return; }
+  if (!window.confirm('今の案件（商品・体験談メモ・決裁）を履歴に保存してから、クリアします。タスクは残ります。よろしいですか？')) return;
+  if (!archiveCurrent() && !window.confirm('履歴に保存できませんでした。保存せずにクリアしますか？')) return;
+  setCaseFields('', '', { plan:'', memo:'', at:'' });
+  renderHistory();
+  toast('履歴に保存して、新しい案件にしました');
 });
 
 $('taskForm').addEventListener('submit', function(e){
@@ -725,7 +897,10 @@ function setupNav(){
 
 /* ===== 起動 ===== */
 load();
+loadHistory();
 bindInputs();
+checkMemo();
+renderHistory();
 renderRoles();
 renderDecision();
 renderTasks();
